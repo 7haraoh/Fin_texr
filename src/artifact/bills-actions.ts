@@ -54,7 +54,14 @@ export async function undoPayment(paymentId: string) {
 }
 
 /** Aporte numa meta: registra a saída como investimento (não é consumo), soma na meta e, se for a reserva, no saldo da reserva. */
-export async function addSaving(goalId: string, amount: number, date: string) {
+export const isGuarantee = (a: Record<string, unknown>) => /garantia/i.test(String(a.name ?? ""));
+
+/** Contas onde a reserva pode estar: as marcadas como reserva; a garantia do cartão vem por último. */
+export function reserveAccounts() {
+  return getState().rows.assets.filter((x) => x.is_emergency_reserve).sort((a, b) => Number(isGuarantee(a)) - Number(isGuarantee(b)));
+}
+
+export async function addSaving(goalId: string, amount: number, date: string, assetId?: string | "new") {
   const g = row("goals", goalId);
   if (!g || amount <= 0) return;
   await putRow("transactions", uid(), {
@@ -63,8 +70,9 @@ export async function addSaving(goalId: string, amount: number, date: string) {
   });
   await putRow("goals", g.id, { ...g, current_amount: round2(num(g.current_amount as number) + amount), updated_at: now() });
   if (g.type === "reserva") {
-    const reserveAsset = getState().rows.assets.find((x) => x.is_emergency_reserve);
-    if (reserveAsset) await putRow("assets", reserveAsset.id, { ...reserveAsset, value: round2(num(reserveAsset.value as number) + amount), updated_at: now() });
-    else await putRow("assets", uid(), { name: "Reserva de emergência", type: "investimento", value: round2(amount), institution: null, is_emergency_reserve: true, notes: "Criada pelos aportes da meta de reserva.", created_at: now() });
+    const accounts = reserveAccounts();
+    const target = assetId === "new" ? undefined : accounts.find((x) => x.id === assetId) ?? accounts.find((x) => !isGuarantee(x));
+    if (target) await putRow("assets", target.id, { ...target, value: round2(num(target.value as number) + amount), updated_at: now() });
+    else await putRow("assets", uid(), { name: "Reserva de emergência (resgate 24h)", type: "investimento", value: round2(amount), institution: null, is_emergency_reserve: true, notes: "Criada pelos aportes da meta de reserva. Ideal: liquidez diária com resgate 24h.", created_at: now() });
   }
 }
