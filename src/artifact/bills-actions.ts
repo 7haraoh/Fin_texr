@@ -54,7 +54,7 @@ export async function undoPayment(paymentId: string) {
 }
 
 /** Aporte numa meta: registra a saída como investimento (não é consumo), soma na meta e, se for a reserva, no saldo da reserva. */
-export const isGuarantee = (a: Record<string, unknown>) => /garantia/i.test(String(a.name ?? ""));
+export const isGuarantee = (a: Record<string, unknown>) => /garantia|garantido/i.test(String(a.name ?? ""));
 
 /** Contas onde a reserva pode estar: as marcadas como reserva; a garantia do cartão vem por último. */
 export function reserveAccounts() {
