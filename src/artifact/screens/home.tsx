@@ -5,7 +5,8 @@ import { num } from "@/lib/finance/types";
 import { buttonClass, cx } from "@/components/ui";
 import { analysisNow } from "../data-shim";
 import { navigate } from "../router";
-import { relevantCycle, type CycleBill } from "../cycle";
+import { relevantCycle, cycleFor, type CycleBill } from "../cycle";
+import { addMonthsKey } from "@/lib/finance/dates";
 import { billPayments } from "../store";
 import { BillSheet, SavingSheet } from "./sheets";
 import { useState } from "react";
@@ -26,6 +27,15 @@ export function Home() {
   const name = data.profile?.full_name?.split(" ")[0];
   const benefit = data.incomes.filter((i) => i.active && i.type === "beneficio").reduce((t, i) => t + num(i.net_amount), 0);
   const { cycle, upcoming } = relevantCycle(data, a, today, billPayments());
+  // Teto do cartão: o que o PRÓXIMO salário consegue pagar de fatura, depois das outras contas e da reserva
+  const next = cycleFor(data, a, addMonthsKey(cycle.key, 1), today, billPayments(), cycle.key);
+  const nextCard = next.bills.filter((b) => b.kind === "cartao");
+  const cardProjected = nextCard.reduce((t, b) => t + b.amount, 0);
+  const nonCardNext = next.billsTotal - cardProjected;
+  const cardCeiling = Math.max(0, next.salary + next.extraIncome - nonCardNext - next.reserve);
+  const cardLeft = cardCeiling - cardProjected;
+  const cardDue = nextCard[0]?.date ?? null;
+  const cardLimitFree = a.snapshot.cards.reduce((t, c) => t + c.available, 0);
   const [openBill, setOpenBill] = useState<CycleBill | null>(null);
   const [savingGoal, setSavingGoal] = useState<{ id: string; name: string } | null>(null);
   const savingSuggested = (goalId: string) => {
@@ -94,6 +104,26 @@ export function Home() {
           Compras no cartão neste período entram na fatura do próximo salário{cycle.cardSpending > 0 ? ` (até agora ${brl(cycle.cardSpending)})` : ""}. O vale alimentação ({brl(benefit)}) fica de fora: só serve para comida.
         </p>
       </Panel>
+
+      {data.cards.length > 0 && cardCeiling > 0 && (
+        <Panel className="p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[15px] font-semibold">Teto do cartão</span>
+            <span className="text-[12px] text-muted">{cardDue ? `fatura de ${dateBR(cardDue).slice(0, 5)}` : "próxima fatura"}</span>
+          </div>
+          <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full" style={{ width: `${Math.min(100, (cardProjected / cardCeiling) * 100)}%`, background: cardLeft < 0 ? "var(--neg)" : cardProjected / cardCeiling > 0.85 ? "var(--warn)" : "var(--accent)" }} />
+          </div>
+          <div className="mt-2 flex justify-between text-[13px]">
+            <span className="num text-muted">{brl(cardProjected)} de {brl(cardCeiling)}</span>
+            <span className={cx("num font-semibold", cardLeft < 0 ? "text-neg" : "text-fg")}>{cardLeft >= 0 ? `pode gastar ${brl(cardLeft)}` : `passou ${brl(-cardLeft)}`}</span>
+          </div>
+          <p className="mt-2 text-[12px] leading-relaxed text-faint">
+            Teto = salário de {dateBR(next.start).slice(0, 5)} − contas fora do cartão − reserva. Inclui as assinaturas e o combustível previstos.
+            {cardLimitFree < cardLeft && ` Limite disponível no banco: ${brl(cardLimitFree)}.`}
+          </p>
+        </Panel>
+      )}
 
       {alert && (
         <Panel onClick={() => navigate(alert.href ?? "/analise")} className="flex items-start gap-3 p-4">
