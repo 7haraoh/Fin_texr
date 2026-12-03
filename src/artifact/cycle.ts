@@ -43,6 +43,10 @@ export interface Cycle {
   free: number;
   perDay: number;
   remainingDays: number;
+  /** Ciclo atual conferido com o saldo da conta: dinheiro que já estava lá antes do salário (negativo = falta na conta). */
+  carried?: number;
+  /** Livre só pelo salário, antes de conferir com a conta. */
+  salaryFree?: number;
 }
 
 /** Dia do pagamento: o do salário cadastrado (ou dia 5). */

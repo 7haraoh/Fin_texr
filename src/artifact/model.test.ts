@@ -3,7 +3,7 @@ import { analyze } from "@/lib/finance/analyze";
 import type { FinancialData, Transaction } from "@/lib/finance/types";
 import { cats, tx } from "@/lib/finance/fixtures.test-helpers";
 import { cycleFor, cycleKeyFor, isScheduled } from "./cycle";
-import { cardRooms, computeWallet, focusStatement, forecast, spendingByGroup, statementView } from "./model";
+import { anchorToWallet, cardRooms, computeWallet, focusStatement, forecast, spendingByGroup, statementView } from "./model";
 import type { BillPayment } from "./store";
 
 // Salário dia 1; cartão fecha dia 28 e vence dia 5 (fatura de dezembro vence em janeiro).
@@ -139,6 +139,31 @@ describe("fatura", () => {
     expect(focusStatement(analyze(d, "2026-12-03"), card, "2026-12-03")).toBe("2026-11");
     const paid = data({ transactions: [...d.transactions, T({ kind: "card_payment", description: "Pagamento", amount: 100, occurred_on: "2026-12-02", card_id: card.id }, "2026-12-02T16:00:00Z")] });
     expect(focusStatement(analyze(paid, "2026-12-03"), card, "2026-12-03")).toBe("2026-12");
+  });
+});
+
+describe("livre conferido com a conta", () => {
+  it("parte do saldo de hoje, soma o que ainda entra e tira o que falta pagar", () => {
+    const d = data();
+    const pay = withDentistPaid(d);
+    const a = analyze(d, "2026-12-03");
+    const cur = cycleFor(d, a, "2026-12", "2026-12-03", pay);
+    const w = computeWallet(d, pay, "2026-12-03");
+    const c = anchorToWallet(d, cur, w, "2026-12-03");
+    // 630 na conta + 13º de 18/12 − fatura de 05/12 (100) − parcela de 10/12 (500); a reserva do mês já foi guardada
+    expect(w.now).toBe(630);
+    expect(c.free).toBe(630 + 400 - 100 - 500);
+    expect(c.salaryFree).toBe(cur.free);
+    expect(c.carried).toBe(Math.round((c.free - cur.free) * 100) / 100);
+  });
+
+  it("sem saldo informado neste ciclo, fica o livre pelo salário", () => {
+    const d = data();
+    (d.assets[0] as unknown as Record<string, unknown>).balance_at = "2026-11-20T12:00:00.000Z";
+    const pay = withDentistPaid(d);
+    const a = analyze(d, "2026-12-03");
+    const cur = cycleFor(d, a, "2026-12", "2026-12-03", pay);
+    expect(anchorToWallet(d, cur, computeWallet(d, pay, "2026-12-03"), "2026-12-03")).toBe(cur);
   });
 });
 

@@ -31,6 +31,7 @@ export function Home() {
 
   const k = cycleParts(cycle);
   const last = dayBefore(cycle.end);
+  const toCome = cycle.extraIncomeItems.filter((i) => i.date > p.today);
   const unpaid = cycle.bills.filter((b) => !b.paid);
   const paid = cycle.bills.filter((b) => b.paid);
   const months = Array.from({ length: 6 }, (_, i) => p.cycleOf(addMonthsKey(cycle.key, i)));
@@ -61,7 +62,7 @@ export function Home() {
           </button>
           <p className="mt-3 text-[14px] text-muted">
             {cycle.free > 0
-              ? <>≈ <b className="num text-fg">{brl(cycle.perDay)}</b> por dia nos próximos {cycle.remainingDays} dias, no Pix, débito ou dinheiro.</>
+              ? <>≈ <b className="num text-fg">{brl(cycle.perDay)}</b> por dia nos próximos {cycle.remainingDays} dias, no Pix, débito ou dinheiro.{toCome.length > 0 && <> Conta com {toCome.map((i) => `${brl(i.amount)} que entram em ${ddmm(i.date)}`).join(" e ")}.</>}</>
               : "As contas deste salário já usam tudo. Toque no valor para ver o que pesa."}
           </p>
           <Ruler className="mt-5" total={k.income} height={16} segments={[

@@ -2,7 +2,7 @@
 import { analysisNow } from "./data-shim";
 import { billPayments, getState } from "./store";
 import { cycleFor, relevantCycle, type Cycle } from "./cycle";
-import { cardRooms, computeWallet, statementView, type CardRoom, type StatementView, type Wallet } from "./model";
+import { anchorToWallet, cardRooms, computeWallet, statementView, type CardRoom, type StatementView, type Wallet } from "./model";
 import type { Category, CreditCard } from "@/lib/finance/types";
 
 export interface Panel {
@@ -27,12 +27,16 @@ export function panel(): Panel {
   if (memo && memo.v === v) return memo.p;
   const { data, analysis: a, today } = analysisNow();
   const payments = billPayments();
-  const { cycle, upcoming } = relevantCycle(data, a, today, payments);
+  const relevant = relevantCycle(data, a, today, payments);
+  const upcoming = relevant.upcoming;
+  const wallet = computeWallet(data, payments, today);
+  // O livre de agora parte do saldo real da conta (quando informado neste ciclo)
+  const cycle = anchorToWallet(data, relevant.cycle, wallet, today);
   const cycles = new Map<string, Cycle>([[cycle.key, cycle]]);
   const cardById = new Map(data.cards.map((c) => [c.id, c]));
   const p: Panel = {
     data, a, today, payments, cycle, upcoming,
-    wallet: computeWallet(data, payments, today),
+    wallet,
     rooms: cardRooms(data, a, today, payments, cycle),
     catById: new Map(data.categories.map((c) => [c.id, c])),
     cardById,

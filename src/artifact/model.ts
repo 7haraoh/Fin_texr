@@ -264,6 +264,34 @@ export function forecast(data: FinancialData, a: Analysis, today: string, paymen
   return Array.from({ length: n }, (_, i) => (i === 0 ? current : cycleFor(data, a, addMonthsKey(current.key, i), today, payments, current.key)));
 }
 
+// ---------- Livre conferido com a conta ----------
+
+/**
+ * O livre do ciclo atual parte do saldo real da conta: hoje na conta + o que ainda entra
+ * − contas ainda não pagas − o que falta guardar. A diferença para o livre "só pelo salário"
+ * é o dinheiro que já estava na conta antes do salário (ou, se negativa, algo que não foi lançado).
+ * Só vale quando o saldo foi informado dentro do ciclo.
+ */
+export function anchorToWallet(data: FinancialData, c: Cycle, w: Wallet, today: string): Cycle {
+  if (!w.hasAccount || !w.baseDate || w.baseDate < c.start || today < c.start || today >= c.end) return c;
+  const txById = new Map(data.transactions.map((t) => [t.id, t]));
+  const toCome = c.extraIncomeItems.filter((i) => i.date > today).reduce((s, i) => s + i.amount, 0);
+  const billsLeft = c.bills.filter((b) => {
+    if (b.paid) return false;
+    // Conta mensal cujo lançamento deste mês já existe: o dinheiro já saiu da conta
+    if (b.kind === "conta" && b.ref.templateTxId) {
+      const t = txById.get(b.ref.templateTxId);
+      if (t && t.occurred_on >= c.start && t.occurred_on <= today) return false;
+    }
+    return true;
+  }).reduce((s, b) => s + b.amount, 0);
+  const reserveLeft = Math.max(0, c.reserve - c.saved);
+  const free = round2(w.now + toCome - billsLeft - reserveLeft);
+  const carried = round2(free - c.free);
+  if (Math.abs(carried) < 0.01) return c;
+  return { ...c, carried, salaryFree: c.free, free, perDay: round2(Math.max(0, free) / c.remainingDays) };
+}
+
 // ---------- Para onde foi o dinheiro ----------
 
 export interface GroupSpend { group: string; total: number; items: Transaction[] }
