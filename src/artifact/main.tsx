@@ -1,18 +1,20 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, type ReactNode } from "react";
-import { House, List, LoaderCircle, Menu, Plus, Sparkles, Target, Moon, Sun } from "lucide-react";
+import { CalendarDays, CreditCard, House, List, LoaderCircle, Plus, Settings } from "lucide-react";
 import { Notice, cx } from "@/components/ui";
 import { navigate, useRoute, type View } from "./router";
 import { initStore, useStore } from "./store";
 import { ChatPanel } from "./chat";
 import Dados from "./dados";
-import { analysisNow } from "./data-shim";
 import { Home } from "./screens/home";
+import { Contas } from "./screens/contas";
+import { Cartao } from "./screens/cartao";
 import { Lancamentos } from "./screens/lancamentos";
-import { Plano } from "./screens/plano";
-import { Mais } from "./screens/mais";
-import { QuickAdd } from "./screens/quick-add";
+import { Ajustes, CADASTROS, Cadastro } from "./screens/ajustes";
+import { QuickAddMount } from "./screens/quick-add";
+import { Inspector } from "./screens/inspector";
 import { BackHeader } from "./screens/common";
+import { openAdd, useUi } from "./ui-state";
 
 import Dashboard from "@/app/(app)/page";
 import Despesas from "@/app/(app)/despesas/page";
@@ -29,7 +31,7 @@ const FULL_APP_URL = "https://claude.ai/artifact/SZXzadhCw5tmfU8sGFG3Dh";
 
 type PageFn = (props: { searchParams: Promise<Record<string, string>> }) => ReactNode | Promise<ReactNode>;
 
-/** Executa uma tela do app (função assíncrona) e renderiza o resultado; refaz a cada mudança nos dados. */
+/** Executa uma tela antiga do app (função assíncrona) e renderiza o resultado; refaz a cada mudança nos dados. */
 function AsyncPage({ page, params, version }: { page: PageFn; params: Record<string, string>; version: number }) {
   const [el, setEl] = useState<ReactNode>(null);
   useEffect(() => {
@@ -42,157 +44,134 @@ function AsyncPage({ page, params, version }: { page: PageFn; params: Record<str
   return <>{el}</>;
 }
 
-const TABS: { view: View; href: string; label: string; icon: typeof House; match: View[] }[] = [
-  { view: "", href: "/", label: "Início", icon: House, match: [""] },
-  { view: "lancamentos", href: "/lancamentos", label: "Lançamentos", icon: List, match: ["lancamentos"] },
-  { view: "consultor", href: "/consultor", label: "Consultor", icon: Sparkles, match: ["consultor"] },
-  { view: "plano", href: "/plano", label: "Plano", icon: Target, match: ["plano", "orcamento", "metas", "reserva"] },
-  { view: "mais", href: "/mais", label: "Mais", icon: Menu, match: ["mais", "analise", "despesas", "simulador", "cartoes", "projecoes", "relatorio", "perfil", "dados"] },
+const TABS: { href: string; label: string; icon: typeof House; match: View[] }[] = [
+  { href: "/", label: "Início", icon: House, match: [""] },
+  { href: "/contas", label: "Contas", icon: CalendarDays, match: ["contas"] },
+  { href: "/cartao", label: "Cartão", icon: CreditCard, match: ["cartao"] },
+  { href: "/extrato", label: "Extrato", icon: List, match: ["extrato", "lancamentos"] },
 ];
+const SETTINGS_TAB = { href: "/ajustes", label: "Ajustes", icon: Settings, match: ["ajustes", "renda", "saldos", "cartoes-cad", "parcelas", "categorias", "consultor", "analise", "despesas", "orcamento", "metas", "simulador", "reserva", "cartoes", "projecoes", "relatorio", "perfil", "dados", "plano", "mais"] as View[] };
 
-const SUBPAGES: Partial<Record<View, { page?: PageFn; title: string }>> = {
+const OLD_PAGES: Partial<Record<View, { page?: PageFn; title: string }>> = {
   analise: { page: Dashboard as PageFn, title: "Saúde financeira" },
-  despesas: { page: Despesas as PageFn, title: "Despesas por categoria" },
-  simulador: { page: Simulador as PageFn, title: "Simulador" },
+  despesas: { page: Despesas as PageFn, title: "Gastos por categoria" },
+  simulador: { page: Simulador as PageFn, title: "Simulador de compras" },
   cartoes: { page: Cartoes as PageFn, title: "Cartões e dívidas" },
   projecoes: { page: Projecoes as PageFn, title: "Projeções" },
-  relatorio: { page: Relatorio as PageFn, title: "Relatório" },
-  perfil: { page: Perfil as PageFn, title: "Perfil financeiro" },
-  dados: { title: "Dados e privacidade" },
+  relatorio: { page: Relatorio as PageFn, title: "Relatório do mês" },
+  perfil: { page: Perfil as PageFn, title: "Perfil" },
   orcamento: { page: Orcamento as PageFn, title: "Orçamento" },
-  metas: { page: Metas as PageFn, title: "Metas" },
-  reserva: { page: Reserva as PageFn, title: "Reserva" },
+  metas: { page: Metas as PageFn, title: "Metas e reserva" },
+  reserva: { page: Reserva as PageFn, title: "Reserva de emergência" },
+  dados: { title: "Dados e privacidade" },
 };
 
-function ThemeButton() {
-  const isDark = () => {
-    const t = document.documentElement.getAttribute("data-theme");
-    return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-  };
-  const [dark, setDark] = useState(isDark);
+function Toast() {
+  const { toast } = useUi();
+  if (!toast) return null;
   return (
-    <button aria-label="Alternar tema claro/escuro" className="rounded-full p-2 text-muted hover:bg-surface-2"
-      onClick={() => {
-        const next = !dark;
-        document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
-        try { localStorage.setItem("finance-os:theme", next ? "dark" : "light"); } catch { /* opcional */ }
-        setDark(next);
-      }}>
-      {dark ? <Sun size={18} /> : <Moon size={18} />}
-    </button>
+    <div role="status" className="toast pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4">
+      <div className="max-w-md rounded-full bg-fg px-5 py-3 text-[14px] font-semibold text-bg shadow-lg">{toast}</div>
+    </div>
   );
 }
 
 function App() {
   const store = useStore();
   const route = useRoute();
-  const [adding, setAdding] = useState(false);
   useEffect(() => { initStore(); }, []);
 
   const v = route.view;
-  const active = TABS.find((t) => t.match.includes(v)) ?? TABS[0];
-  const sub = SUBPAGES[v];
-  const showFab = store.status === "ready" && (v === "" || v === "lancamentos");
+  const allTabs = [...TABS, SETTINGS_TAB];
+  const active = allTabs.find((t) => t.match.includes(v)) ?? TABS[0];
+  const old = OLD_PAGES[v];
+  const ready = store.status === "ready";
 
   let body: ReactNode;
   if (store.status === "loading") {
-    body = <div className="flex items-center justify-center gap-2 py-24 text-sm text-muted"><LoaderCircle size={16} className="animate-spin" /> Carregando seus dados…</div>;
+    body = <div className="flex items-center justify-center gap-2 py-24 text-[15px] text-muted"><LoaderCircle size={18} className="animate-spin" /> Carregando seus dados…</div>;
   } else if (store.status === "error") {
     body = <Notice tone="neg">{store.error}</Notice>;
   } else if (v === "") body = <Home />;
-  else if (v === "lancamentos") body = <Lancamentos />;
-  else if (v === "mais") body = <Mais />;
+  else if (v === "contas") body = <Contas key={route.params.mes ?? "now"} />;
+  else if (v === "cartao") body = <Cartao key={`${route.params.c ?? ""}-${route.params.f ?? ""}`} />;
+  else if (v === "extrato" || v === "lancamentos") body = <Lancamentos />;
+  else if (v === "ajustes" || v === "plano" || v === "mais") body = <Ajustes />;
+  else if (CADASTROS[v]) body = <Cadastro view={v} />;
   else if (v === "consultor") {
     body = (
-      <div className="chat-screen flex flex-col pt-1">
-        <h1 className="mb-3 text-[28px] font-semibold tracking-tight">Consultor</h1>
-        <div className="panel min-h-0 flex-1 p-3"><ChatPanel /></div>
+      <div className="mx-auto max-w-3xl">
+        <BackHeader title="Consultor" />
+        <div className="chat-screen panel flex min-h-0 flex-col p-3"><ChatPanel /></div>
       </div>
     );
-  } else if (v === "plano") {
-    body = <Plano render={(tab) => <AsyncPage page={(tab === "metas" ? Metas : tab === "reserva" ? Reserva : Orcamento) as PageFn} params={route.params} version={store.version} />} />;
-  } else if (sub) {
-    const fromPlano = v === "orcamento" || v === "metas" || v === "reserva";
+  } else if (old) {
     body = (
-      <div className="pt-1">
-        <BackHeader title={sub.title} back={fromPlano ? "/plano" : "/mais"} backLabel={fromPlano ? "Plano" : "Mais"} />
-        {v === "dados" ? <Dados /> : <AsyncPage page={sub.page!} params={route.params} version={store.version} />}
+      <div className="embedded mx-auto max-w-4xl">
+        <BackHeader title={old.title} />
+        {v === "dados" ? <Dados /> : <AsyncPage page={old.page!} params={route.params} version={store.version} />}
       </div>
     );
   }
 
   return (
-    <div className="shell min-h-full lg:pl-60">
-      {/* Barra lateral (computador) */}
-      <aside className="rail fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-line bg-bg px-3 lg:flex">
-        <div className="flex items-center justify-between px-3 pb-6">
-          <span className="text-[17px] font-semibold tracking-tight">Finance OS</span>
-          <ThemeButton />
-        </div>
+    <div className="shell min-h-full lg:pl-64">
+      {/* Trilho lateral (computador) */}
+      <aside className="rail fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-bg px-4 lg:flex">
+        <div className="px-3 pb-7 text-[19px] font-bold tracking-tight">Finance OS</div>
+        {ready && (
+          <button onClick={() => openAdd()} className="mb-6 flex items-center justify-center gap-2 rounded-full bg-fg py-3 text-[15px] font-bold text-bg">
+            <Plus size={19} strokeWidth={2.6} /> Lançar gasto
+          </button>
+        )}
         <nav className="flex flex-col gap-1">
-          {TABS.map((t) => (
-            <button key={t.href} onClick={() => navigate(t.href)}
-              className={cx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition", active === t ? "bg-surface font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
-              <t.icon size={19} strokeWidth={active === t ? 2.2 : 1.8} /> {t.label}
+          {allTabs.map((t) => (
+            <button key={t.href} onClick={() => navigate(t.href)} aria-current={active === t ? "page" : undefined}
+              className={cx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition", active === t ? "bg-surface-2 font-bold text-fg" : "font-medium text-muted hover:text-fg", t === SETTINGS_TAB && "mt-4")}>
+              <t.icon size={20} strokeWidth={active === t ? 2.3 : 1.8} /> {t.label}
             </button>
           ))}
         </nav>
-        {store.status === "ready" && (
-          <button onClick={() => setAdding(true)} className="mt-6 flex items-center justify-center gap-2 rounded-full bg-accent py-2.5 text-[15px] font-semibold text-accent-fg">
-            <Plus size={18} /> Novo lançamento
-          </button>
-        )}
-        {store.backend === "local" && <p className="mt-auto px-3 pb-2 text-[11px] text-warn">Dados salvos só neste navegador.</p>}
+        {store.backend === "local" && <p className="mt-auto px-3 pb-2 text-[12px] text-warn">Dados salvos só neste navegador.</p>}
       </aside>
 
-      {/* Topo (celular) */}
-      <header className="topbar sticky z-30 flex h-12 items-center justify-end bg-bg/85 backdrop-blur lg:hidden">
-        <ThemeButton />
-      </header>
-
-      <main className="gutter mx-auto max-w-3xl pb-28 lg:py-8">
+      <main className="gutter mx-auto max-w-6xl pb-32 pt-[max(16px,env(safe-area-inset-top,0px))] lg:pb-12 lg:pt-10">
         {store.backend === "local" && (
-          <div className="mb-5 rounded-2xl border border-warn/40 bg-surface p-4 text-[13px] leading-relaxed">
+          <div className="mb-5 rounded-2xl border border-line bg-surface-2 p-4 text-[13px] leading-relaxed">
             <strong className="block text-[14px]">Você está na versão do navegador.</strong>
-            Aqui os dados ficam só neste aparelho e o consultor IA não funciona. Seus dados e o consultor estão no app da sua conta:{" "}
-            <a href={FULL_APP_URL} target="_blank" rel="noopener" className="font-semibold text-accent underline">abrir o Finance OS completo</a>.
+            Aqui os dados ficam só neste aparelho e o consultor não funciona. Seus dados estão no app da sua conta:{" "}
+            <a href={FULL_APP_URL} target="_blank" rel="noopener" className="font-bold underline">abrir o Finance OS completo</a>.
           </div>
         )}
         {body}
       </main>
 
-      {showFab && (
-        <button onClick={() => setAdding(true)} aria-label="Novo lançamento" className="fab fixed z-40 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg lg:hidden">
-          <Plus size={26} strokeWidth={2.4} />
-        </button>
-      )}
-
-      {/* Abas (celular) */}
-      <nav className="tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-bg/92 backdrop-blur lg:hidden">
-        {TABS.map((t) => (
-          <button key={t.href} onClick={() => navigate(t.href)} aria-current={active === t ? "page" : undefined}
-            className={cx("flex flex-col items-center gap-1 pb-1.5 pt-2 text-[10.5px] font-medium", active === t ? "text-accent" : "text-faint")}>
-            <t.icon size={22} strokeWidth={active === t ? 2.3 : 1.8} />
-            {t.label}
-          </button>
-        ))}
+      {/* Abas (celular): 4 telas e o + no meio */}
+      <nav className="tabbar fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 backdrop-blur lg:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-end">
+          {[TABS[0], TABS[1], null, TABS[2], TABS[3]].map((t, i) => t ? (
+            <button key={t.href} onClick={() => navigate(t.href)} aria-current={active === t ? "page" : undefined}
+              className={cx("flex flex-col items-center gap-1 pb-2 pt-2.5 text-[11px] font-semibold", active === t ? "text-fg" : "text-faint")}>
+              <span className={cx("flex h-7 w-12 items-center justify-center rounded-full", active === t && "bg-mark-soft")}>
+                <t.icon size={21} strokeWidth={active === t ? 2.4 : 1.8} />
+              </span>
+              {t.label}
+            </button>
+          ) : (
+            <div key={`add-${i}`} className="flex justify-center pb-2 pt-1.5">
+              <button onClick={() => ready && openAdd()} aria-label="Lançar gasto" className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-fg text-bg shadow-lg active:scale-95">
+                <Plus size={26} strokeWidth={2.6} />
+              </button>
+            </div>
+          ))}
+        </div>
       </nav>
 
-      {store.status === "ready" && (
-        <QuickAddMount open={adding} onClose={() => setAdding(false)} />
-      )}
+      {ready && <QuickAddMount />}
+      {ready && <Inspector />}
+      <Toast />
     </div>
   );
 }
-
-function QuickAddMount({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { data } = analysisNow();
-  return <QuickAdd open={open} onClose={onClose} categories={data.categories} cards={data.cards} transactions={data.transactions} />;
-}
-
-try {
-  const t = localStorage.getItem("finance-os:theme");
-  if (t) document.documentElement.setAttribute("data-theme", t);
-} catch { /* opcional */ }
 
 createRoot(document.getElementById("root")!).render(<App />);

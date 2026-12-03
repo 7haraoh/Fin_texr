@@ -76,3 +76,13 @@ export async function addSaving(goalId: string, amount: number, date: string, as
     else await putRow("assets", uid(), { name: "Reserva de emergência (resgate 24h)", type: "investimento", value: round2(amount), institution: null, is_emergency_reserve: true, notes: "Criada pelos aportes da meta de reserva. Ideal: liquidez diária com resgate 24h.", created_at: now() });
   }
 }
+
+/** Saldo real da conta informado agora: vira a nova referência da carteira. */
+export async function setWalletBalance(values: { id?: string; name?: string; value: number }[]) {
+  const ts = now();
+  for (const v of values) {
+    const a = v.id ? row("assets", v.id) : undefined;
+    if (a) await putRow("assets", a.id, { ...a, value: round2(v.value), balance_at: ts, updated_at: ts });
+    else await putRow("assets", uid(), { name: v.name || "Conta corrente", type: "conta", value: round2(v.value), institution: null, is_emergency_reserve: false, notes: null, balance_at: ts, created_at: ts, updated_at: ts });
+  }
+}

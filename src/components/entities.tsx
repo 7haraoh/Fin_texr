@@ -6,7 +6,7 @@ import { ASSET_TYPE, DEBT_TYPE, FREQUENCY, INCOME_TYPE, STABILITY, opts } from "
 import type { Asset, CreditCard, Debt, IncomeSource } from "@/lib/finance/types";
 import { monthlyEquivalent } from "@/lib/finance/snapshot";
 
-const incomeFields: FieldDef[] = [
+export const incomeFields: FieldDef[] = [
   { name: "name", label: "Descrição", type: "text", required: true, placeholder: "Ex.: Salário empresa X" },
   { name: "type", label: "Tipo", type: "select", required: true, options: opts(INCOME_TYPE) },
   { name: "net_amount", label: "Valor líquido (recebido)", type: "money", required: true },
@@ -35,7 +35,7 @@ export function IncomeSection({ rows }: { rows: IncomeSource[] }) {
   );
 }
 
-const assetFields: FieldDef[] = [
+export const assetFields: FieldDef[] = [
   { name: "name", label: "Descrição", type: "text", required: true, placeholder: "Ex.: Conta corrente" },
   { name: "type", label: "Tipo", type: "select", required: true, options: opts(ASSET_TYPE) },
   { name: "value", label: "Saldo / valor atual", type: "money", required: true },
@@ -57,7 +57,7 @@ export function AssetSection({ rows }: { rows: Asset[] }) {
   );
 }
 
-const debtFields: FieldDef[] = [
+export const debtFields: FieldDef[] = [
   { name: "name", label: "Descrição", type: "text", required: true, placeholder: "Ex.: Financiamento do carro" },
   { name: "type", label: "Tipo", type: "select", required: true, options: opts(DEBT_TYPE) },
   { name: "outstanding_balance", label: "Saldo devedor atual", type: "money", required: true },
@@ -83,7 +83,7 @@ export function DebtSection({ rows }: { rows: Debt[] }) {
   );
 }
 
-const cardFields: FieldDef[] = [
+export const cardFields: FieldDef[] = [
   { name: "name", label: "Apelido do cartão", type: "text", required: true, placeholder: "Ex.: Visa principal", help: "Nunca informe o número do cartão" },
   { name: "credit_limit", label: "Limite total", type: "money", required: true },
   { name: "closing_day", label: "Dia de fechamento", type: "day", required: true },

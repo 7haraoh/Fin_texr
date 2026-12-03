@@ -4,7 +4,7 @@
 
 import type { Analysis } from "@/lib/finance/analyze";
 import { statementKeyForPurchase, statementDates } from "@/lib/finance/cards";
-import { addMonthsKey, clampDate, monthKey, monthsBetweenKeys, parseISO, daysBetween } from "@/lib/finance/dates";
+import { addMonthsKey, clampDate, monthKey, monthsBetweenKeys, parseISO, daysBetween, todayISO } from "@/lib/finance/dates";
 import { num, round2, type FinancialData, type IncomeSource } from "@/lib/finance/types";
 import { isInvestmentCategory } from "@/lib/finance/snapshot";
 import type { BillPayment } from "./store";
@@ -51,9 +51,33 @@ export function payDay(data: FinancialData): number {
   return salary?.pay_day ?? 5;
 }
 
-function payDate(key: string, day: number) {
+export function payDate(key: string, day: number) {
   const [y, m] = key.split("-").map(Number);
   return clampDate(y, m, day);
+}
+
+/** Chave do ciclo (mês do salário) que contém a data. */
+export function cycleKeyFor(data: FinancialData, date: string): string {
+  const k = monthKey(date);
+  return date >= payDate(k, payDay(data)) ? k : addMonthsKey(k, -1);
+}
+
+/** Dia (em Brasília) de um carimbo de data e hora ISO. */
+export function localDate(ts: unknown): string {
+  const s = String(ts ?? "");
+  if (!s) return "";
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : todayISO(d);
+}
+
+/** Despesa lançada antes da data: é uma conta agendada, não um gasto já feito. */
+export function isScheduled(t: { occurred_on: string; created_at?: string }): boolean {
+  return !!t.created_at && t.occurred_on > localDate(t.created_at);
+}
+
+/** Salário mensal (sem benefícios de uso restrito, como vale alimentação). */
+export function salaryTotal(data: FinancialData): number {
+  return round2(data.incomes.filter((i) => i.active && i.type !== "beneficio" && i.frequency === "mensal").reduce((t, i) => t + num(i.net_amount), 0));
 }
 
 /** Ciclo que começa no salário do mês `startKey`. */
@@ -131,7 +155,7 @@ export function cycleFor(data: FinancialData, a: Analysis, startKey: string, tod
   const scheduledIds = new Set<string>();
   for (const t of data.transactions) {
     if (t.kind !== "expense" || t.payment_method === "credito" || t.recurrence !== "nenhuma" || !inCycle(t.occurred_on)) continue;
-    if (t.created_at && t.occurred_on <= String(t.created_at).slice(0, 10)) continue; // gasto comum, não agendado
+    if (!isScheduled(t)) continue; // gasto comum, não agendado
     scheduledIds.add(t.id);
     const id = `tx-${t.id}`;
     const paid = paidInfo(id);

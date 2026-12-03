@@ -2,16 +2,27 @@
 // Parâmetros de consulta ficam só em memória.
 import { useSyncExternalStore } from "react";
 
-export const VIEWS = ["lancamentos", "consultor", "plano", "mais", "analise", "despesas", "orcamento", "metas", "simulador", "reserva", "cartoes", "projecoes", "relatorio", "perfil", "dados"] as const;
+export const VIEWS = [
+  "contas", "cartao", "extrato", "ajustes",
+  "renda", "saldos", "cartoes-cad", "parcelas", "categorias",
+  "consultor", "analise", "despesas", "orcamento", "metas", "simulador", "reserva", "cartoes", "projecoes", "relatorio", "perfil", "dados",
+  // nomes antigos (links salvos)
+  "lancamentos", "plano", "mais",
+] as const;
+const ALIAS: Record<string, string> = { lancamentos: "extrato", plano: "ajustes", mais: "ajustes", inicio: "" };
 export type View = "" | (typeof VIEWS)[number];
 
 interface RouteState { view: View; params: Record<string, string>; anchor?: string }
 let state: RouteState = { view: readHash(), params: {} };
 const listeners = new Set<() => void>();
 
+function resolve(seg: string): View {
+  const v = ALIAS[seg] ?? seg;
+  return (VIEWS as readonly string[]).includes(v) ? (v as View) : "";
+}
+
 function readHash(): View {
-  const h = (typeof location !== "undefined" ? location.hash : "").replace(/^#/, "");
-  return (VIEWS as readonly string[]).includes(h) ? (h as View) : "";
+  return resolve((typeof location !== "undefined" ? location.hash : "").replace(/^#/, ""));
 }
 
 // Últimos parâmetros de cada tela, para o "voltar" reabrir como estava
@@ -29,7 +40,7 @@ function emit() { listeners.forEach((l) => l()); }
 export function navigate(href: string) {
   const url = new URL(href, "https://x.invalid");
   const seg = url.pathname.replace(/^\/+/, "").split("/")[0];
-  const view = ((VIEWS as readonly string[]).includes(seg) ? seg : "") as View;
+  const view = resolve(seg);
   const params = Object.fromEntries(url.searchParams);
   lastParams.set(view, params);
   const changed = view !== state.view;
