@@ -37,7 +37,7 @@ export function Home() {
   const months = Array.from({ length: 6 }, (_, i) => p.cycleOf(addMonthsKey(cycle.key, i)));
   const recent = data.transactions.filter((t) => t.occurred_on <= today).slice(0, 5);
   const room = rooms[0];
-  const maxIncome = Math.max(...months.map((m) => m.salary + m.extraIncome), 1);
+  const maxIncome = Math.max(...months.map((m) => cycleParts(m).income), 1);
 
   return (
     <div className="space-y-7 pt-1 lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start lg:gap-8 lg:space-y-0">
@@ -61,10 +61,18 @@ export function Home() {
             <span className={cycle.free >= 0 ? "slab" : "slab-neg"}><span className="num nowrap text-[clamp(40px,11vw,54px)] font-bold leading-none tracking-tight">{brl(cycle.free)}</span></span>
           </button>
           <p className="mt-3 text-[14px] text-muted">
-            {cycle.free > 0
-              ? <>≈ <b className="num text-fg">{brl(cycle.perDay)}</b> por dia nos próximos {cycle.remainingDays} dias, no Pix, débito ou dinheiro.{toCome.length > 0 && <> Conta com {toCome.map((i) => `${brl(i.amount)} que entram em ${ddmm(i.date)}`).join(" e ")}.</>}</>
-              : "As contas deste salário já usam tudo. Toque no valor para ver o que pesa."}
+            {cycle.free > 0 && cycle.perDay >= 1
+              ? <>≈ <b className="num text-fg">{brl(cycle.perDay)}</b> por dia nos próximos {cycle.remainingDays} dias, no Pix, débito ou dinheiro.</>
+              : cycle.free >= 0 && toCome.length > 0
+                ? "Por enquanto é só isso na conta, até o dinheiro a receber cair."
+                : cycle.free > 0 ? "Quase nada livre até o próximo salário." : "As contas deste salário já usam tudo. Toque no valor para ver o que pesa."}
           </p>
+          {toCome.length > 0 && (
+            <button onClick={() => inspect({ t: "income", cycleKey: cycle.key })} className="tap mt-3 flex w-full items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5 text-left text-[14px]">
+              <span className="min-w-0"><span className="font-semibold">A receber</span><span className="text-muted"> · {toCome.map((i) => `${i.description.replace(/\s*[—(].*$/, "")} em ${ddmm(i.date)}`).join(", ")} · entra no livre quando cair</span></span>
+              <span className="num nowrap font-bold text-pos">+{brl(cycle.incoming)}</span>
+            </button>
+          )}
           <Ruler className="mt-5" total={k.income} height={16} segments={[
             { key: "paid", value: k.paid, cls: "seg-paid", label: "Contas pagas", onClick: () => inspect({ t: "bills", cycleKey: cycle.key }) },
             { key: "due", value: k.due, cls: "seg-due", label: "Contas a pagar", onClick: () => inspect({ t: "bills", cycleKey: cycle.key }) },
@@ -146,6 +154,7 @@ export function Home() {
                     <span className="num nowrap">contas {brl(mk.paid + mk.due)}</span>
                     {mk.res > 0 && <span className="num nowrap">guardar {brl(mk.res)}</span>}
                     <span className="num nowrap">entra {brl(income)}</span>
+                    {m.incoming > 0 && <span className="num nowrap">a receber {brl(m.incoming)}</span>}
                   </div>
                 </button>
               );

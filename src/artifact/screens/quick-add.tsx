@@ -88,7 +88,9 @@ function QuickAdd({ preset }: { preset: { kind?: "expense" | "income"; method?: 
     const c = p.cycleOf(ck);
     const sign = kind === "income" ? 1 : -1;
     const scheduled = kind === "expense" && date > today;
-    return { label: ck === p.cycle.key ? `Livre até ${ddmm(dayBefore(c.end))}` : `Salário de ${monthName(ck)}`, before: c.free, after: round2(c.free + sign * value), extra: scheduled ? `Data futura: vira uma conta a pagar em ${ddmm(date)}.` : null, what: "Livre" };
+    // Receita com data futura no salário atual: só entra no livre quando cair
+    const later = kind === "income" && date > today && ck === p.cycle.key;
+    return { label: ck === p.cycle.key ? `Livre até ${ddmm(dayBefore(c.end))}` : `Salário de ${monthName(ck)}`, before: c.free, after: later ? c.free : round2(c.free + sign * value), extra: scheduled ? `Data futura: vira uma conta a pagar em ${ddmm(date)}.` : later ? `Fica como "a receber" e entra no livre em ${ddmm(date)}.` : null, what: "Livre" };
   }, [value, isCredit, cardId, date, inst, kind, p, cards, data, today]);
 
   const close = () => closeAdd();

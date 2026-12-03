@@ -463,7 +463,7 @@ export function cycleParts(c: Cycle) {
   // Dinheiro que já estava na conta entra como receita; se falta na conta, conta como gasto
   const carried = Math.max(0, c.carried ?? 0);
   const gap = Math.max(0, -(c.carried ?? 0));
-  const income = c.salary + c.extraIncome + carried;
+  const income = c.salary + c.extraIncome - c.incoming + carried;
   const paid = c.paidTotal;
   const due = Math.max(0, c.billsTotal - c.paidTotal);
   const res = Math.max(c.reserve, c.saved);
@@ -479,7 +479,7 @@ function FreeView({ cycleKey }: { cycleKey: string }) {
     <div>
       <Big label={`Livre até ${ddmm(dayBefore(c.end))}`} value={c.free} tone={c.free < 0 ? "neg" : "mark"} />
       <Legend items={[
-        { cls: "bg-transparent border border-line", label: `Salário${c.extraIncome > 0 ? " e receitas" : ""}`, value: c.salary + c.extraIncome, onClick: () => inspect({ t: "income", cycleKey }) },
+        { cls: "bg-transparent border border-line", label: `Salário${c.extraIncome - c.incoming > 0 ? " e receitas" : ""}`, value: c.salary + c.extraIncome - c.incoming, onClick: () => inspect({ t: "income", cycleKey }) },
         ...(k.carried > 0 ? [{ cls: "bg-transparent border border-line", label: "+ Já estava na conta", value: k.carried, onClick: () => inspect({ t: "wallet" }) }] : []),
         { cls: "seg-paid", label: "− Contas já pagas", value: k.paid, onClick: () => inspect({ t: "bills", cycleKey }) },
         { cls: "seg-due", label: "− Contas a pagar", value: k.due, onClick: () => inspect({ t: "bills", cycleKey }) },
@@ -495,10 +495,10 @@ function FreeView({ cycleKey }: { cycleKey: string }) {
           {k.carried > 0 ? "; o resto vem do que você já tinha antes do salário." : "; a conta tem menos do que o esperado, então pode haver algum gasto no Pix ou débito ainda não lançado."}
         </p>
       )}
-      {c.extraIncomeItems.some((i) => i.date > p.today) && (
-        <p className="mt-2 text-[13.5px] text-muted">Ainda vai entrar: {c.extraIncomeItems.filter((i) => i.date > p.today).map((i) => `${i.description} (${brl(i.amount)} em ${ddmm(i.date)})`).join(", ")}.</p>
+      {c.incoming > 0 && (
+        <p className="mt-2 text-[13.5px] text-muted">A receber, fora do livre até cair: {c.extraIncomeItems.filter((i) => i.date > p.today).map((i) => `${i.description} (${brl(i.amount)} em ${ddmm(i.date)})`).join(", ")}.</p>
       )}
-      {c.free > 0 && <p className="mt-3 text-[14px] text-muted">Dá cerca de <b className="text-fg">{brl(c.perDay)}</b> por dia até o próximo salário ({c.remainingDays} {c.remainingDays === 1 ? "dia" : "dias"}).</p>}
+      {c.perDay >= 1 && <p className="mt-3 text-[14px] text-muted">Dá cerca de <b className="text-fg">{brl(c.perDay)}</b> por dia até o próximo salário ({c.remainingDays} {c.remainingDays === 1 ? "dia" : "dias"}).</p>}
       {room && !room.sameCycle && (
         <button onClick={() => inspect({ t: "card-room", cardId: room.card.id })} className="mt-4 w-full rounded-2xl bg-surface-2 px-4 py-3 text-left text-[14px] text-muted tap">
           <CreditCard size={15} className="mr-1 inline" /> Compras no cartão ficam fora dessa conta: entram na fatura de {ddmm(room.statement.dueDate)} e saem do salário de {monthName(room.cycle.key)}. <b className="text-fg">Ver quanto cabe no cartão →</b>
@@ -591,7 +591,8 @@ function IncomeView({ cycleKey }: { cycleKey: string }) {
   const extras = p.data.transactions.filter((t) => t.kind === "income" && t.occurred_on >= c.start && t.occurred_on < c.end);
   return (
     <div>
-      <Big label={`Entra no salário de ${monthName(cycleKey)}`} value={c.salary + c.extraIncome + Math.max(0, c.carried ?? 0)} tone="pos" />
+      <Big label={`Entra no salário de ${monthName(cycleKey)}`} value={c.salary + c.extraIncome - c.incoming + Math.max(0, c.carried ?? 0)} tone="pos" />
+      {c.incoming > 0 && <p className="-mt-2 mb-4 text-[14px] text-muted">+ <b className="num text-fg">{brl(c.incoming)}</b> a receber. Entra no livre quando cair.</p>}
       <Panel className="divide-y divide-line overflow-hidden">
         {c.salarySources.map((s) => <Row key={s.id} title={s.name} subtitle={`cai dia ${s.pay_day ?? "—"} · ${dateBR(c.start)}`} right={<Amount value={num(s.net_amount)} className="font-semibold" />} />)}
         {(c.carried ?? 0) > 0 && <Row onClick={() => inspect({ t: "wallet" })} chevron title="Já estava na conta antes do salário" subtitle="calculado pelo saldo da conta" right={<Amount value={c.carried!} className="font-semibold" />} />}
@@ -618,7 +619,7 @@ function CardRoomView({ cardId }: { cardId: string }) {
         {r.sameCycle ? " Ela vence antes do próximo salário: sai do mesmo dinheiro do livre para gastar." : <> Quem paga é o salário de <b className="text-fg">{monthName(c.key)}</b>.</>}
       </p>
       <Legend items={[
-        { cls: "bg-transparent border border-line", label: `Salário de ${monthName(c.key)}${c.extraIncome > 0 ? " e receitas" : ""}`, value: k.income, onClick: () => inspect({ t: "income", cycleKey: c.key }) },
+        { cls: "bg-transparent border border-line", label: `Salário de ${monthName(c.key)}${c.extraIncome - c.incoming > 0 ? " e receitas" : ""}`, value: k.income, onClick: () => inspect({ t: "income", cycleKey: c.key }) },
         { cls: "seg-due", label: "− Outras contas desse salário", value: Math.max(0, c.billsTotal - thisBill), onClick: () => inspect({ t: "bills", cycleKey: c.key }) },
         { cls: "seg-res", label: "− Reserva planejada", value: k.res, onClick: () => inspect({ t: "reserve", cycleKey: c.key }) },
         ...(k.spent > 0 ? [{ cls: "seg-spent", label: "− Já gasto à vista", value: k.spent }] : []),

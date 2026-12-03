@@ -150,9 +150,11 @@ describe("livre conferido com a conta", () => {
     const cur = cycleFor(d, a, "2026-12", "2026-12-03", pay);
     const w = computeWallet(d, pay, "2026-12-03");
     const c = anchorToWallet(d, cur, w, "2026-12-03");
-    // 630 na conta + 13º de 18/12 − fatura de 05/12 (100) − parcela de 10/12 (500); a reserva do mês já foi guardada
+    // 630 na conta − fatura de 05/12 (100) − parcela de 10/12 (500); a reserva do mês já foi guardada.
+    // O 13º de 18/12 ainda não caiu: fica como "a receber", fora do livre.
     expect(w.now).toBe(630);
-    expect(c.free).toBe(630 + 400 - 100 - 500);
+    expect(cur.incoming).toBe(400);
+    expect(c.free).toBe(630 - 100 - 500);
     expect(c.salaryFree).toBe(cur.free);
     expect(c.carried).toBe(Math.round((c.free - cur.free) * 100) / 100);
   });
